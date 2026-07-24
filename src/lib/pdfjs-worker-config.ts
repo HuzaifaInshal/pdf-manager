@@ -1,29 +1,41 @@
-import * as pdfjsLib from 'pdfjs-dist';
-
-// Ensure worker is configured on client side
+// Dynamic loader for pdfjs-dist on client side only
+let pdfjsLibModule: typeof import('pdfjs-dist') | null = null;
 let isWorkerConfigured = false;
 
-export function initPdfWorker() {
-  if (typeof window === 'undefined' || isWorkerConfigured) return;
-
-  try {
-    // Set standard CDN worker URL matching the pdfjs-dist version
-    const version = pdfjsLib.version || '4.10.38';
-    pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${version}/pdf.worker.min.mjs`;
-    isWorkerConfigured = true;
-  } catch (err) {
-    console.error('Failed to initialize pdf.js worker:', err);
+async function getPdfJsLib() {
+  if (typeof window === 'undefined') {
+    throw new Error('PDF.js can only be loaded in browser environment');
   }
+
+  if (!pdfjsLibModule) {
+    pdfjsLibModule = await import('pdfjs-dist');
+  }
+
+  if (!isWorkerConfigured && pdfjsLibModule) {
+    try {
+      const version = pdfjsLibModule.version || '4.10.38';
+      pdfjsLibModule.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${version}/pdf.worker.min.mjs`;
+      isWorkerConfigured = true;
+    } catch (err) {
+      console.error('Failed to initialize pdf.js worker:', err);
+    }
+  }
+
+  return pdfjsLibModule;
+}
+
+export async function initPdfWorker() {
+  await getPdfJsLib();
 }
 
 /**
  * Load PDF.js document representation from ArrayBuffer
  */
 export async function getPdfJsDocument(arrayBuffer: ArrayBuffer) {
-  initPdfWorker();
-  const loadingTask = pdfjsLib.getDocument({
+  const pdfjs = await getPdfJsLib();
+  const loadingTask = pdfjs.getDocument({
     data: new Uint8Array(arrayBuffer.slice(0)),
-    cMapUrl: `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version || '4.10.38'}/cmaps/`,
+    cMapUrl: `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version || '4.10.38'}/cmaps/`,
     cMapPacked: true,
   });
 
@@ -32,10 +44,9 @@ export async function getPdfJsDocument(arrayBuffer: ArrayBuffer) {
 
 /**
  * Render a single page to a JPEG Data URL with specified scale/resolution.
- * Memory efficient with automatic canvas cleanup.
  */
 export async function renderPageThumbnail(
-  pdfJsDoc: pdfjsLib.PDFDocumentProxy,
+  pdfJsDoc: import('pdfjs-dist').PDFDocumentProxy,
   pageIndex: number, // 0-based
   maxWidth: number = 260
 ): Promise<string> {
@@ -63,6 +74,7 @@ export async function renderPageThumbnail(
   const renderContext = {
     canvasContext: context,
     viewport: viewport,
+    canvas: canvas,
   };
 
   await page.render(renderContext).promise;

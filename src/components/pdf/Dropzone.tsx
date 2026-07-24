@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef } from 'react';
-import { UploadCloud, FilePdf, AlertCircle, Loader2, Sparkles } from 'lucide-react';
+import { UploadCloud, FileText, AlertCircle, Loader2, Sparkles } from 'lucide-react';
 
 interface DropzoneProps {
   onFileSelected: (file: File) => void;

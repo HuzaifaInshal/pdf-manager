@@ -55,7 +55,7 @@ export async function extractPdfPages(
   const pdfBytes = await destDoc.save();
 
   onProgress?.(100, 'PDF Extraction Complete!');
-  return new Blob([pdfBytes], { type: 'application/pdf' });
+  return new Blob([pdfBytes as unknown as BlobPart], { type: 'application/pdf' });
 }
 
 /**

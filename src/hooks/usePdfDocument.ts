@@ -43,7 +43,7 @@ export function usePdfDocument() {
 
   const resetPdf = useCallback(() => {
     if (pdfJsDoc) {
-      pdfJsDoc.destroy();
+      pdfJsDoc.cleanup();
     }
     setFileDetails(null);
     setPdfJsDoc(null);
