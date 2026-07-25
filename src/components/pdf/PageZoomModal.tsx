@@ -4,24 +4,25 @@ import React, { useEffect, useState } from 'react';
 import { X, ChevronLeft, ChevronRight, Check, Loader2 } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { renderPageThumbnail } from '@/lib/pdfjs-worker-config';
+import { PdfPageItem } from '@/types/pdf';
 
 interface PageZoomModalProps {
   isOpen: boolean;
-  pageOrder: number[]; // Array of original 0-based page indices
-  currentPos: number; // 0-based position in pageOrder
-  pdfJsDoc: PDFDocumentProxy | null;
-  selectedSet: Set<number>;
+  pageItems: PdfPageItem[];
+  currentPos: number; // 0-based index in pageItems
+  pdfJsDocMap: Record<string, PDFDocumentProxy>;
+  selectedIds: Set<string>;
   onClose: () => void;
   onNavigate: (newPos: number) => void;
-  onToggleSelect: (originalIndex: number) => void;
+  onToggleSelect: (pageId: string) => void;
 }
 
 export const PageZoomModal: React.FC<PageZoomModalProps> = ({
   isOpen,
-  pageOrder,
+  pageItems,
   currentPos,
-  pdfJsDoc,
-  selectedSet,
+  pdfJsDocMap,
+  selectedIds,
   onClose,
   onNavigate,
   onToggleSelect,
@@ -29,17 +30,20 @@ export const PageZoomModal: React.FC<PageZoomModalProps> = ({
   const [highResUrl, setHighResUrl] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
-  const origIdx = pageOrder[currentPos];
-  const isSelected = origIdx !== undefined ? selectedSet.has(origIdx) : false;
+  const currentItem = pageItems[currentPos];
+  const isSelected = currentItem ? selectedIds.has(currentItem.id) : false;
 
   useEffect(() => {
-    if (!isOpen || !pdfJsDoc || origIdx === undefined) return;
+    if (!isOpen || !currentItem) return;
+
+    const docProxy = pdfJsDocMap[currentItem.fileId];
+    if (!docProxy) return;
 
     let isMounted = true;
     setIsLoading(true);
     setHighResUrl(null);
 
-    renderPageThumbnail(pdfJsDoc, origIdx, 900)
+    renderPageThumbnail(docProxy, currentItem.originalPageIndex, 900)
       .then((url) => {
         if (isMounted) {
           setHighResUrl(url);
@@ -54,7 +58,7 @@ export const PageZoomModal: React.FC<PageZoomModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, pdfJsDoc, origIdx]);
+  }, [isOpen, currentItem, pdfJsDocMap]);
 
   // Keyboard navigation shortcuts
   useEffect(() => {
@@ -65,16 +69,16 @@ export const PageZoomModal: React.FC<PageZoomModalProps> = ({
         onClose();
       } else if (e.key === 'ArrowLeft' && currentPos > 0) {
         onNavigate(currentPos - 1);
-      } else if (e.key === 'ArrowRight' && currentPos < pageOrder.length - 1) {
+      } else if (e.key === 'ArrowRight' && currentPos < pageItems.length - 1) {
         onNavigate(currentPos + 1);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, currentPos, pageOrder.length, onClose, onNavigate]);
+  }, [isOpen, currentPos, pageItems.length, onClose, onNavigate]);
 
-  if (!isOpen || origIdx === undefined) return null;
+  if (!isOpen || !currentItem) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200">
@@ -84,10 +88,10 @@ export const PageZoomModal: React.FC<PageZoomModalProps> = ({
         <div className="p-4 px-6 flex items-center justify-between border-b border-slate-800/80 light:border-slate-200 bg-slate-900/60 light:bg-slate-100">
           <div className="flex items-center gap-4">
             <h3 className="text-base font-bold text-white light:text-slate-900">
-              Page {currentPos + 1} of {pageOrder.length}
+              Page {currentPos + 1} of {pageItems.length}
             </h3>
             <button
-              onClick={() => onToggleSelect(origIdx)}
+              onClick={() => onToggleSelect(currentItem.id)}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
                 isSelected
                   ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
@@ -137,7 +141,7 @@ export const PageZoomModal: React.FC<PageZoomModalProps> = ({
           ) : null}
 
           {/* Next Page Button */}
-          {currentPos < pageOrder.length - 1 && (
+          {currentPos < pageItems.length - 1 && (
             <button
               onClick={() => onNavigate(currentPos + 1)}
               className="absolute right-4 top-1/2 -translate-y-1/2 p-3 rounded-2xl bg-slate-900/80 hover:bg-blue-600 text-white shadow-xl transition-all z-10"

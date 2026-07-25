@@ -2,56 +2,59 @@
 
 import React, { useEffect, useRef } from 'react';
 import { PageCard } from './PageCard';
+import { PdfPageItem } from '@/types/pdf';
 
 interface PageGridProps {
-  pageOrder: number[]; // Array of original 0-based page indices
-  selectedSet: Set<number>;
-  thumbnails: Record<number, string>;
-  renderingIndices: Set<number>;
-  onRequestThumbnails: (pageIndices: number[]) => void;
-  onTogglePage: (originalIndex: number) => void;
-  onOpenZoom: (originalIndex: number) => void;
+  pageItems: PdfPageItem[];
+  selectedIds: Set<string>;
+  thumbnails: Record<string, string>;
+  renderingIds: Set<string>;
+  onRequestThumbnails: (items: PdfPageItem[]) => void;
+  onTogglePageItem: (pageId: string) => void;
+  onOpenZoom: (item: PdfPageItem) => void;
   onMovePage: (fromPos: number, toPos: number) => void;
-  onDeletePage: (originalIndex: number) => void;
+  onDeletePageItem: (pageId: string) => void;
 }
 
 export const PageGrid: React.FC<PageGridProps> = ({
-  pageOrder,
-  selectedSet,
+  pageItems,
+  selectedIds,
   thumbnails,
-  renderingIndices,
+  renderingIds,
   onRequestThumbnails,
-  onTogglePage,
+  onTogglePageItem,
   onOpenZoom,
   onMovePage,
-  onDeletePage,
+  onDeletePageItem,
 }) => {
   const observerRef = useRef<IntersectionObserver | null>(null);
-  const cardElementsRef = useRef<Map<number, HTMLDivElement>>(new Map());
+  const cardElementsRef = useRef<Map<string, HTMLDivElement>>(new Map());
 
   // Setup IntersectionObserver for lazy thumbnail fetching as user scrolls
   useEffect(() => {
-    const visibleIndicesSet = new Set<number>();
+    const visibleItemIdsSet = new Set<string>();
     let timeoutId: NodeJS.Timeout;
 
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
-          const indexAttr = entry.target.getAttribute('data-original-index');
-          if (indexAttr !== null) {
-            const pageIdx = parseInt(indexAttr, 10);
+          const itemId = entry.target.getAttribute('data-item-id');
+          if (itemId) {
             if (entry.isIntersecting) {
-              visibleIndicesSet.add(pageIdx);
+              visibleItemIdsSet.add(itemId);
             } else {
-              visibleIndicesSet.delete(pageIdx);
+              visibleItemIdsSet.delete(itemId);
             }
           }
         });
 
         clearTimeout(timeoutId);
         timeoutId = setTimeout(() => {
-          if (visibleIndicesSet.size > 0) {
-            onRequestThumbnails(Array.from(visibleIndicesSet));
+          if (visibleItemIdsSet.size > 0) {
+            const requested = pageItems.filter((p) => visibleItemIdsSet.has(p.id));
+            if (requested.length > 0) {
+              onRequestThumbnails(requested);
+            }
           }
         }, 100);
       },
@@ -72,24 +75,24 @@ export const PageGrid: React.FC<PageGridProps> = ({
       observer.disconnect();
       clearTimeout(timeoutId);
     };
-  }, [pageOrder, onRequestThumbnails]);
+  }, [pageItems, onRequestThumbnails]);
 
-  const registerCardRef = (node: HTMLDivElement | null, pageIdx: number) => {
+  const registerCardRef = (node: HTMLDivElement | null, itemId: string) => {
     if (node) {
-      cardElementsRef.current.set(pageIdx, node);
+      cardElementsRef.current.set(itemId, node);
       if (observerRef.current) {
         observerRef.current.observe(node);
       }
     } else {
-      const existing = cardElementsRef.current.get(pageIdx);
+      const existing = cardElementsRef.current.get(itemId);
       if (existing && observerRef.current) {
         observerRef.current.unobserve(existing);
       }
-      cardElementsRef.current.delete(pageIdx);
+      cardElementsRef.current.delete(itemId);
     }
   };
 
-  if (pageOrder.length === 0) {
+  if (pageItems.length === 0) {
     return (
       <div className="w-full py-16 text-center text-slate-400 glass-panel rounded-2xl">
         No pages match current view filters.
@@ -99,28 +102,28 @@ export const PageGrid: React.FC<PageGridProps> = ({
 
   return (
     <div className="w-full grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 py-4">
-      {pageOrder.map((origIdx, pos) => {
-        const isSelected = selectedSet.has(origIdx);
-        const thumbnailUrl = thumbnails[origIdx];
-        const isRendering = renderingIndices.has(origIdx);
+      {pageItems.map((item, pos) => {
+        const isSelected = selectedIds.has(item.id);
+        const thumbnailUrl = thumbnails[item.id];
+        const isRendering = renderingIds.has(item.id);
 
         return (
           <div
-            key={`page-${origIdx}`}
-            data-original-index={origIdx}
-            ref={(node) => registerCardRef(node as HTMLDivElement, origIdx)}
+            key={item.id}
+            data-item-id={item.id}
+            ref={(node) => registerCardRef(node as HTMLDivElement, item.id)}
           >
             <PageCard
-              originalIndex={origIdx}
+              originalIndex={item.originalPageIndex}
               displayPosition={pos + 1}
               selected={isSelected}
               thumbnailUrl={thumbnailUrl}
               isRendering={isRendering}
-              onToggleSelect={() => onTogglePage(origIdx)}
-              onOpenZoom={() => onOpenZoom(origIdx)}
+              onToggleSelect={() => onTogglePageItem(item.id)}
+              onOpenZoom={() => onOpenZoom(item)}
               onMoveLeft={pos > 0 ? () => onMovePage(pos, pos - 1) : undefined}
-              onMoveRight={pos < pageOrder.length - 1 ? () => onMovePage(pos, pos + 1) : undefined}
-              onDelete={() => onDeletePage(origIdx)}
+              onMoveRight={pos < pageItems.length - 1 ? () => onMovePage(pos, pos + 1) : undefined}
+              onDelete={() => onDeletePageItem(item.id)}
             />
           </div>
         );

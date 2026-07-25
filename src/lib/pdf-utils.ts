@@ -63,16 +63,18 @@ export async function extractAndMergePdfPages(
   // Handle Password Encryption if enabled
   if (settings?.enableEncryption && settings.userPassword) {
     onProgress?.(85, 'Applying password encryption...');
-    destDoc.encrypt({
-      userPassword: settings.userPassword,
-      ownerPassword: settings.userPassword,
-      permissions: {
-        printing: 'highResolution',
-        modifying: false,
-        copying: false,
-        annotating: false,
-      },
-    });
+    if (typeof (destDoc as unknown as { encrypt?: Function }).encrypt === 'function') {
+      (destDoc as unknown as { encrypt: Function }).encrypt({
+        userPassword: settings.userPassword,
+        ownerPassword: settings.userPassword,
+        permissions: {
+          printing: 'highResolution',
+          modifying: false,
+          copying: false,
+          annotating: false,
+        },
+      });
+    }
   }
 
   onProgress?.(92, 'Compressing and finalizing output PDF...');

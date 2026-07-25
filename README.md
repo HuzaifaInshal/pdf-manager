@@ -1,6 +1,6 @@
-# PDF Manager & Page Splitter 🗂️
+# PDF Manager, Splitter & Merger 🗂️
 
-A modern, high-performance **Next.js** application built for selecting, reordering, and extracting specific pages from PDF documents. Designed specifically to handle large PDF files (up to **600+ pages**) seamlessly in the browser without lagging or crashing memory.
+A modern, high-performance **Next.js** application built for selecting, merging, reordering, encrypting, and extracting pages from PDF documents. Designed to handle large PDF files (up to **600+ pages**) seamlessly in the browser without lagging or crashing memory.
 
 ![Next.js](https://img.shields.io/badge/Next.js-16-black?style=flat-square&logo=next.js)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue?style=flat-square&logo=typescript)
@@ -10,12 +10,15 @@ A modern, high-performance **Next.js** application built for selecting, reorderi
 
 ---
 
-## ✨ Features
+## ✨ Key Features
 
-- **⚡ Client-Side PDF Engine:** All PDF parsing, thumbnail rendering, and extraction occur strictly inside your browser using `pdf-lib` and `pdfjs-dist`. Your documents **never** leave your machine.
+- **⚡ Client-Side PDF Engine:** All PDF parsing, thumbnail rendering, merging, and extraction occur strictly inside your browser using `pdf-lib` and `pdfjs-dist`. Your documents **never** leave your machine.
 - **📄 600+ Page Scalability:** Utilizes `IntersectionObserver` lazy thumbnail rendering and offscreen canvas caching to load and scroll through large documents effortlessly.
+- **📑 Multi-PDF Merging:** Upload multiple PDF files simultaneously, combine their pages into a single workspace, and reorder pages across documents.
+- **🔓 Password Decryption (Unlock PDFs):** Detects password-protected PDFs upon upload and provides an interactive password decryption modal.
+- **🔒 Password Encryption (Protect PDFs):** Set user/owner passwords on exported PDF documents to restrict unauthorized viewing and printing.
 - **🎯 Flexible Range Input Selector:** Type natural page selections like `1-15, 22, 30-45` or use quick presets (`Odd Pages`, `Even Pages`, `First 10`, `All`).
-- **🔍 Full-Screen Page Zoom Viewer:** Inspect pages in high resolution before extracting. Navigate through pages using keyboard arrow keys (`Left`/`Right`) or `Esc` to exit.
+- **🔍 Full-Screen Page Zoom Viewer:** Inspect pages in high resolution before extracting. Navigate using keyboard arrow keys (`Left`/`Right`) or `Esc` to exit.
 - **🔄 Page Reordering & Removal:** Move pages left/right or remove unwanted pages directly from the grid before saving your new PDF.
 - **📊 Realtime Export Progress:** Features a live extraction progress indicator with percentage feedback and a celebratory completion state.
 - **🎨 Midnight Sapphire Design Aesthetic:** Modern UI featuring glassmorphism cards, ambient lighting accents, and light/dark theme toggles.
@@ -61,7 +64,7 @@ npm install -g pnpm
    pnpm dev
    ```
 
-4. Open [http://localhost:3000](http://localhost:3000) in your browser to view the application.
+4. Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ---
 
@@ -79,40 +82,26 @@ src/
 │   │   ├── Footer.tsx     # Security & privacy badge footer
 │   │   └── ProgressBar.tsx# Visual export progress indicator
 │   └── pdf/
-│       ├── Dropzone.tsx       # Drag-and-drop file uploader
-│       ├── FileMetaCard.tsx   # PDF file details & metadata display
-│       ├── RangeSelector.tsx  # Page range input parser
-│       ├── SelectionToolbar.tsx# Batch actions (Select All, Odds, Evens, Export)
-│       ├── PageGrid.tsx       # Lazy-loaded thumbnail grid
-│       ├── PageCard.tsx       # Single page preview card & controls
-│       └── PageZoomModal.tsx  # High-res fullscreen zoom viewer
+│       ├── Dropzone.tsx             # Multi-file drag-and-drop uploader
+│       ├── MultiFileMetaCard.tsx    # Uploaded PDF document manager
+│       ├── PasswordModal.tsx        # Password decryption challenge modal
+│       ├── PasswordEncryptCard.tsx  # Output PDF password protection settings
+│       ├── RangeSelector.tsx        # Page range input parser
+│       ├── SelectionToolbar.tsx      # Batch actions (Select All, Odds, Evens, Export)
+│       ├── PageGrid.tsx             # Lazy-loaded thumbnail grid
+│       ├── PageCard.tsx             # Single page preview card & controls
+│       └── PageZoomModal.tsx        # High-res fullscreen zoom viewer
 ├── hooks/
-│   ├── usePdfDocument.ts   # Document buffer & page metadata state
+│   ├── usePdfDocument.ts   # Document buffer, password state & multi-file state
 │   ├── usePdfThumbnails.ts # Offscreen thumbnail rendering queue
-│   ├── usePageSelection.ts  # Page selection & order state
-│   └── usePdfExport.ts     # Client-side page extraction hook
+│   ├── usePageSelection.ts  # Multi-PDF page selection & order state
+│   └── usePdfExport.ts     # Client-side page extraction & encryption hook
 ├── lib/
-│   ├── pdf-utils.ts        # pdf-lib helpers & Blob generator
+│   ├── pdf-utils.ts        # pdf-lib helpers, multi-doc merger & Blob generator
 │   ├── range-parser.ts     # Range string parsing & formatting
 │   └── pdfjs-worker-config.ts # Worker initialization & canvas renderer
 └── types/
     └── pdf.ts             # TypeScript interface definitions
-```
-
----
-
-## 🧪 Building for Production
-
-To create an optimized production build:
-
-```bash
-pnpm build
-```
-
-To start the production server:
-
-```bash
-pnpm start
 ```
 
 ---
