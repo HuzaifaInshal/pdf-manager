@@ -29,14 +29,15 @@ export async function initPdfWorker() {
 }
 
 /**
- * Load PDF.js document representation from ArrayBuffer
+ * Load PDF.js document representation from ArrayBuffer (supports optional password)
  */
-export async function getPdfJsDocument(arrayBuffer: ArrayBuffer) {
+export async function getPdfJsDocument(arrayBuffer: ArrayBuffer, password?: string) {
   const pdfjs = await getPdfJsLib();
   const loadingTask = pdfjs.getDocument({
     data: new Uint8Array(arrayBuffer.slice(0)),
     cMapUrl: `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version || '4.10.38'}/cmaps/`,
     cMapPacked: true,
+    password: password || undefined,
   });
 
   return await loadingTask.promise;
