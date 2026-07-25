@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
-import { extractPdfPages, downloadBlob, generateOutputFileName } from '@/lib/pdf-utils';
-import { ExportProgress } from '@/types/pdf';
+import { extractAndMergePdfPages, downloadBlob, generateOutputFileName } from '@/lib/pdf-utils';
+import { ExportProgress, PageSourceSpec, ExportSettings } from '@/types/pdf';
 import confetti from 'canvas-confetti';
 
 export function usePdfExport() {
@@ -10,12 +10,17 @@ export function usePdfExport() {
   });
 
   const exportPdf = useCallback(
-    async (sourceBuffer: ArrayBuffer | null, originalName: string, selectedIndices: number[]) => {
-      if (!sourceBuffer || selectedIndices.length === 0) {
+    async (
+      pageSpecs: PageSourceSpec[],
+      originalName: string,
+      isMulti: boolean,
+      settings?: ExportSettings
+    ) => {
+      if (!pageSpecs || pageSpecs.length === 0) {
         setExportProgress({
           status: 'error',
           progress: 0,
-          error: 'Invalid PDF buffer or no pages selected.',
+          error: 'No pages selected for export.',
         });
         return;
       }
@@ -27,9 +32,9 @@ export function usePdfExport() {
       });
 
       try {
-        const outputBlob = await extractPdfPages(
-          sourceBuffer,
-          selectedIndices,
+        const outputBlob = await extractAndMergePdfPages(
+          pageSpecs,
+          settings,
           (progress, message) => {
             setExportProgress({
               status: progress < 100 ? 'copying' : 'saving',
@@ -39,7 +44,7 @@ export function usePdfExport() {
           }
         );
 
-        const fileName = generateOutputFileName(originalName, selectedIndices.length);
+        const fileName = generateOutputFileName(originalName, pageSpecs.length, isMulti);
         downloadBlob(outputBlob, fileName);
 
         setExportProgress({

@@ -1,114 +1,177 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import { parsePageRangeInput, formatPageIndicesToRangeString } from '@/lib/range-parser';
+import { PdfFileDetails, PdfPageItem, PageSourceSpec } from '@/types/pdf';
 
-export function usePageSelection(totalPages: number) {
-  // Array of original 0-based page indices representing the current ordered list of pages
-  const [pageOrder, setPageOrder] = useState<number[]>([]);
-  // Set of selected page indices (by original 0-based page index)
-  const [selectedSet, setSelectedSet] = useState<Set<number>>(new Set());
+export function usePageSelection(fileList: PdfFileDetails[]) {
+  const [pageItems, setPageItems] = useState<PdfPageItem[]>([]);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
-  // Initialize page order when totalPages changes
+  // Re-generate pageItems when fileList changes while preserving order and selections for existing files
   useEffect(() => {
-    if (totalPages > 0) {
-      const initial = Array.from({ length: totalPages }, (_, i) => i);
-      setPageOrder(initial);
-      setSelectedSet(new Set(initial)); // Default: all selected
-    } else {
-      setPageOrder([]);
-      setSelectedSet(new Set());
+    if (fileList.length === 0) {
+      setPageItems([]);
+      setSelectedIds(new Set());
+      return;
     }
-  }, [totalPages]);
 
-  const togglePage = useCallback((originalIndex: number) => {
-    setSelectedSet((prev) => {
+    setPageItems((prevItems) => {
+      // Find existing pages that belong to active files
+      const activeFileIds = new Set(fileList.map((f) => f.id));
+      const retainedPages = prevItems.filter((p) => activeFileIds.has(p.fileId));
+
+      // Find new files that don't have pages in retainedPages yet
+      const existingFileIdsInGrid = new Set(retainedPages.map((p) => p.fileId));
+      const newPagesToAdd: PdfPageItem[] = [];
+
+      fileList.forEach((file, fileIndex) => {
+        if (!existingFileIdsInGrid.has(file.id)) {
+          for (let pIdx = 0; pIdx < file.totalPages; pIdx++) {
+            const pageId = `${file.id}-page-${pIdx}`;
+            newPagesToAdd.push({
+              id: pageId,
+              fileId: file.id,
+              fileIndex,
+              originalPageIndex: pIdx,
+              displayPosition: 0, // calculated below
+              selected: true,
+            });
+          }
+        }
+      });
+
+      const updatedList = [...retainedPages, ...newPagesToAdd];
+
+      // Re-calculate display positions
+      return updatedList.map((item, idx) => ({
+        ...item,
+        displayPosition: idx + 1,
+      }));
+    });
+
+    // Auto select newly added pages
+    setSelectedIds((prevSelected) => {
+      const nextSelected = new Set(prevSelected);
+      fileList.forEach((file) => {
+        for (let pIdx = 0; pIdx < file.totalPages; pIdx++) {
+          nextSelected.add(`${file.id}-page-${pIdx}`);
+        }
+      });
+      return nextSelected;
+    });
+  }, [fileList]);
+
+  const togglePageItem = useCallback((pageId: string) => {
+    setSelectedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(originalIndex)) {
-        next.delete(originalIndex);
+      if (next.has(pageId)) {
+        next.delete(pageId);
       } else {
-        next.add(originalIndex);
+        next.add(pageId);
       }
       return next;
     });
   }, []);
 
   const selectAll = useCallback(() => {
-    setSelectedSet(new Set(pageOrder));
-  }, [pageOrder]);
+    setSelectedIds(new Set(pageItems.map((p) => p.id)));
+  }, [pageItems]);
 
   const clearSelection = useCallback(() => {
-    setSelectedSet(new Set());
+    setSelectedIds(new Set());
   }, []);
 
   const selectOdd = useCallback(() => {
-    const odds = pageOrder.filter((_, orderIdx) => (orderIdx + 1) % 2 !== 0);
-    setSelectedSet(new Set(odds));
-  }, [pageOrder]);
+    const odds = pageItems.filter((_, idx) => (idx + 1) % 2 !== 0).map((p) => p.id);
+    setSelectedIds(new Set(odds));
+  }, [pageItems]);
 
   const selectEven = useCallback(() => {
-    const evens = pageOrder.filter((_, orderIdx) => (orderIdx + 1) % 2 === 0);
-    setSelectedSet(new Set(evens));
-  }, [pageOrder]);
+    const evens = pageItems.filter((_, idx) => (idx + 1) % 2 === 0).map((p) => p.id);
+    setSelectedIds(new Set(evens));
+  }, [pageItems]);
 
   const invertSelection = useCallback(() => {
-    setSelectedSet((prev) => {
-      const next = new Set<number>();
-      for (const idx of pageOrder) {
-        if (!prev.has(idx)) {
-          next.add(idx);
+    setSelectedIds((prev) => {
+      const next = new Set<string>();
+      for (const item of pageItems) {
+        if (!prev.has(item.id)) {
+          next.add(item.id);
         }
       }
       return next;
     });
-  }, [pageOrder]);
+  }, [pageItems]);
 
   const applyRangeInput = useCallback(
     (inputString: string) => {
-      const parsedIndices = parsePageRangeInput(inputString, totalPages);
-      setSelectedSet(new Set(parsedIndices));
+      const totalPages = pageItems.length;
+      const parsed0BasedIndices = parsePageRangeInput(inputString, totalPages);
+      const selectedIdList = parsed0BasedIndices
+        .map((idx) => pageItems[idx]?.id)
+        .filter(Boolean) as string[];
+      setSelectedIds(new Set(selectedIdList));
     },
-    [totalPages]
+    [pageItems]
   );
 
   const movePage = useCallback((fromPos: number, toPos: number) => {
-    setPageOrder((prev) => {
+    setPageItems((prev) => {
       if (fromPos < 0 || fromPos >= prev.length || toPos < 0 || toPos >= prev.length) {
         return prev;
       }
       const updated = [...prev];
       const [movedItem] = updated.splice(fromPos, 1);
       updated.splice(toPos, 0, movedItem);
-      return updated;
+      return updated.map((item, idx) => ({ ...item, displayPosition: idx + 1 }));
     });
   }, []);
 
-  const deletePageFromList = useCallback((originalIndex: number) => {
-    setPageOrder((prev) => prev.filter((idx) => idx !== originalIndex));
-    setSelectedSet((prev) => {
+  const deletePageItem = useCallback((pageId: string) => {
+    setPageItems((prev) => {
+      const updated = prev.filter((item) => item.id !== pageId);
+      return updated.map((item, idx) => ({ ...item, displayPosition: idx + 1 }));
+    });
+    setSelectedIds((prev) => {
       const next = new Set(prev);
-      next.delete(originalIndex);
+      next.delete(pageId);
       return next;
     });
   }, []);
 
-  // Ordered list of selected page indices ready for pdf-lib extraction
-  const finalExtractionIndices = useMemo(() => {
-    return pageOrder.filter((origIdx) => selectedSet.has(origIdx));
-  }, [pageOrder, selectedSet]);
+  // Build ordered extraction specs with file buffers
+  const finalExtractionSpecs = useMemo(() => {
+    const fileBufferMap = new Map(fileList.map((f) => [f.id, f.arrayBuffer]));
+    const specs: PageSourceSpec[] = [];
+
+    pageItems.forEach((item) => {
+      if (selectedIds.has(item.id)) {
+        const sourceBuffer = fileBufferMap.get(item.fileId);
+        if (sourceBuffer) {
+          specs.push({
+            fileId: item.fileId,
+            sourceBuffer,
+            pageIndex: item.originalPageIndex,
+          });
+        }
+      }
+    });
+
+    return specs;
+  }, [fileList, pageItems, selectedIds]);
 
   const rangeString = useMemo(() => {
-    // Map current selected indices to their 1-based display numbers
-    const selectedDisplayNumbers = pageOrder
-      .map((origIdx, pos) => (selectedSet.has(origIdx) ? pos : -1))
+    const selectedPositions = pageItems
+      .map((item, pos) => (selectedIds.has(item.id) ? pos : -1))
       .filter((pos) => pos !== -1);
-    return formatPageIndicesToRangeString(selectedDisplayNumbers);
-  }, [pageOrder, selectedSet]);
+    return formatPageIndicesToRangeString(selectedPositions);
+  }, [pageItems, selectedIds]);
 
   return {
-    pageOrder,
-    selectedSet,
-    finalExtractionIndices,
+    pageItems,
+    selectedIds,
+    finalExtractionSpecs,
     rangeString,
-    togglePage,
+    togglePageItem,
     selectAll,
     clearSelection,
     selectOdd,
@@ -116,6 +179,6 @@ export function usePageSelection(totalPages: number) {
     invertSelection,
     applyRangeInput,
     movePage,
-    deletePageFromList,
+    deletePageItem,
   };
 }

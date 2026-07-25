@@ -1,69 +1,75 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { renderPageThumbnail } from '@/lib/pdfjs-worker-config';
+import { PdfPageItem } from '@/types/pdf';
 
-export function usePdfThumbnails(pdfJsDoc: PDFDocumentProxy | null) {
-  const [thumbnails, setThumbnails] = useState<Record<number, string>>({});
-  const [renderingIndices, setRenderingIndices] = useState<Set<number>>(new Set());
-  
-  // Cache ref to retain thumbnails across re-renders
-  const cacheRef = useRef<Record<number, string>>({});
-  const renderQueueRef = useRef<number[]>([]);
+export function usePdfThumbnails(
+  pdfJsDocMap: Record<string, PDFDocumentProxy>,
+  pageItems: PdfPageItem[]
+) {
+  const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
+  const [renderingIds, setRenderingIds] = useState<Set<string>>(new Set());
+
+  const cacheRef = useRef<Record<string, string>>({});
+  const renderQueueRef = useRef<PdfPageItem[]>([]);
   const isProcessingQueueRef = useRef<boolean>(false);
 
-  // Clear cache when document changes
+  // Sync cache with pageItems list
   useEffect(() => {
-    cacheRef.current = {};
-    setThumbnails({});
-    setRenderingIndices(new Set());
-    renderQueueRef.current = [];
-    isProcessingQueueRef.current = false;
-  }, [pdfJsDoc]);
+    // Keep items in cache that still exist
+    const validIds = new Set(pageItems.map((p) => p.id));
+    const updatedCache: Record<string, string> = {};
+    for (const [id, url] of Object.entries(cacheRef.current)) {
+      if (validIds.has(id)) {
+        updatedCache[id] = url;
+      }
+    }
+    cacheRef.current = updatedCache;
+    setThumbnails(updatedCache);
+  }, [pageItems]);
 
   const processQueue = useCallback(async () => {
-    if (!pdfJsDoc || isProcessingQueueRef.current || renderQueueRef.current.length === 0) {
+    if (isProcessingQueueRef.current || renderQueueRef.current.length === 0) {
       return;
     }
 
     isProcessingQueueRef.current = true;
 
     while (renderQueueRef.current.length > 0) {
-      const pageIndex = renderQueueRef.current.shift();
-      if (pageIndex === undefined || cacheRef.current[pageIndex]) continue;
+      const item = renderQueueRef.current.shift();
+      if (!item || cacheRef.current[item.id]) continue;
 
-      setRenderingIndices((prev) => new Set(prev).add(pageIndex));
+      const docProxy = pdfJsDocMap[item.fileId];
+      if (!docProxy) continue;
+
+      setRenderingIds((prev) => new Set(prev).add(item.id));
 
       try {
-        const dataUrl = await renderPageThumbnail(pdfJsDoc, pageIndex, 240);
-        cacheRef.current[pageIndex] = dataUrl;
+        const dataUrl = await renderPageThumbnail(docProxy, item.originalPageIndex, 240);
+        cacheRef.current[item.id] = dataUrl;
 
         setThumbnails((prev) => ({
           ...prev,
-          [pageIndex]: dataUrl,
+          [item.id]: dataUrl,
         }));
       } catch (err) {
-        console.error(`Failed to render thumbnail for page ${pageIndex + 1}:`, err);
+        console.error(`Failed to render thumbnail for page item ${item.id}:`, err);
       } finally {
-        setRenderingIndices((prev) => {
+        setRenderingIds((prev) => {
           const next = new Set(prev);
-          next.delete(pageIndex);
+          next.delete(item.id);
           return next;
         });
       }
     }
 
     isProcessingQueueRef.current = false;
-  }, [pdfJsDoc]);
+  }, [pdfJsDocMap]);
 
-  /**
-   * Request thumbnails for a range or array of page indices (e.g. visible window in scroll view)
-   */
-  const requestThumbnails = useCallback(
-    (indices: number[]) => {
-      if (!pdfJsDoc) return;
-
-      const unrendered = indices.filter(
-        (idx) => !cacheRef.current[idx] && !renderQueueRef.current.includes(idx)
+  const requestThumbnailsForItems = useCallback(
+    (requestedItems: PdfPageItem[]) => {
+      const unrendered = requestedItems.filter(
+        (item) => !cacheRef.current[item.id] && !renderQueueRef.current.some((q) => q.id === item.id)
       );
 
       if (unrendered.length > 0) {
@@ -71,12 +77,12 @@ export function usePdfThumbnails(pdfJsDoc: PDFDocumentProxy | null) {
         processQueue();
       }
     },
-    [pdfJsDoc, processQueue]
+    [processQueue]
   );
 
   return {
     thumbnails,
-    renderingIndices,
-    requestThumbnails,
+    renderingIds,
+    requestThumbnailsForItems,
   };
 }
